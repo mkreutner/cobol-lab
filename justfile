@@ -6,6 +6,8 @@
 #   just build        → construit l'image
 #   just run hello    → compile src/hello.cob puis exécute bin/hello
 #   just shell        → bash dans le conteneur
+#   just tool-list    → liste les tools (sources/app/tools/)
+#   just tool-run 01 lstcpt → compile tools/01_*/lstcpt.cob (format fixe) puis l'exécute
 #
 # Les sources COBOL vivent dans sources/app/src/, les binaires dans sources/app/bin/
 # (sources/app est monté dans le conteneur comme répertoire de travail).
@@ -140,42 +142,43 @@ clean:
     rm -rf sources/app/{{bin}}/*
 
 # ---------------------------------------------------------------------------
-# Exercices (sources/app/tools/NN_tool/ : tool.md, tool.cob, solution.md)
+# Tools (sources/app/tools/NN_nom/ : tool.md + un ou plusieurs programmes .cob)
 # Les tools sont compilés en FORMAT FIXE (cobc -fixed), comme du code legacy.
-# `just tool-run 01` ou `just tool-run 01_something` ; fichier alternatif : `just tool-run 01 other`
+# `just tool-run 01` compile et exécute tool.cob ; autre programme du dossier : `just tool-run 01 lstcpt`
+# Le dossier du tool est ajouté aux chemins de recherche des COPY (-I).
 # ---------------------------------------------------------------------------
 
 tool_dir := "tools"
 
-# Liste les tooles disponibles
+# Liste les tools disponibles
 tool-list:
     @ls -1d sources/app/{{tool_dir}}/*/ 2>/dev/null | xargs -rn1 basename || echo "(aucun tool)"
 
 # Compile tools/<tool>/<file>.cob (format fixe) -> bin/<tool>_<file>
-tool-compile tool file="sujet": _need-env
+tool-compile tool file="tool": _need-env
     #!/usr/bin/env bash
     set -euo pipefail
     dir=$(just _tool-dir "{{tool}}")
     mkdir -p sources/app/{{bin}}
-    {{_run}} cobc -x -fixed -std={{cobc_std}} {{cobc_opts}} \
+    {{_run}} cobc -x -fixed -std={{cobc_std}} {{cobc_opts}} -I {{tool_dir}}/${dir} \
         -o {{bin}}/${dir}_{{file}} {{tool_dir}}/${dir}/{{file}}.cob
 
 # Compile puis exécute tools/<tool>/<file>.cob
-tool-run tool file="sujet" *args: (tool-compile tool file)
+tool-run tool file="tool" *args: (tool-compile tool file)
     #!/usr/bin/env bash
     set -euo pipefail
     dir=$(just _tool-dir "{{tool}}")
     {{_run}} ./{{bin}}/${dir}_{{file}} {{args}}
 
-# Vérifie la syntaxe de toolercices/<tool>/<file>.cob sans produire de binaire
-tool-check tool file="sujet": _need-env
+# Vérifie la syntaxe de tools/<tool>/<file>.cob sans produire de binaire
+tool-check tool file="tool": _need-env
     #!/usr/bin/env bash
     set -euo pipefail
     dir=$(just _tool-dir "{{tool}}")
-    {{_run}} cobc -fsyntax-only -fixed -std={{cobc_std}} {{cobc_opts}} \
+    {{_run}} cobc -fsyntax-only -fixed -std={{cobc_std}} {{cobc_opts}} -I {{tool_dir}}/${dir} \
         {{tool_dir}}/${dir}/{{file}}.cob
 
-# Résout "01" ou "01_hello" vers le nom du dossier d'toolercice
+# Résout "01" ou "01_hello" vers le nom du dossier du tool
 _tool-dir tool:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -190,4 +193,4 @@ _tool-dir tool:
 # ---------------------------------------------------------------------------
 
 _need-env:
-    @[ -f .env ] || { echo "Fichier .env manquant → lance d'abord : just setup"; toolit 1; }
+    @[ -f .env ] || { echo "Fichier .env manquant -> lance d'abord : just setup"; exit 1; }
