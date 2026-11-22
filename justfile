@@ -140,8 +140,54 @@ clean:
     rm -rf sources/app/{{bin}}/*
 
 # ---------------------------------------------------------------------------
+# Exercices (sources/app/tools/NN_tool/ : tool.md, tool.cob, solution.md)
+# Les tools sont compilés en FORMAT FIXE (cobc -fixed), comme du code legacy.
+# `just tool-run 01` ou `just tool-run 01_something` ; fichier alternatif : `just tool-run 01 other`
+# ---------------------------------------------------------------------------
+
+tool_dir := "tools"
+
+# Liste les tooles disponibles
+tool-list:
+    @ls -1d sources/app/{{tool_dir}}/*/ 2>/dev/null | xargs -rn1 basename || echo "(aucun tool)"
+
+# Compile tools/<tool>/<file>.cob (format fixe) -> bin/<tool>_<file>
+tool-compile tool file="sujet": _need-env
+    #!/usr/bin/env bash
+    set -euo pipefail
+    dir=$(just _tool-dir "{{tool}}")
+    mkdir -p sources/app/{{bin}}
+    {{_run}} cobc -x -fixed -std={{cobc_std}} {{cobc_opts}} \
+        -o {{bin}}/${dir}_{{file}} {{tool_dir}}/${dir}/{{file}}.cob
+
+# Compile puis exécute tools/<tool>/<file>.cob
+tool-run tool file="sujet" *args: (tool-compile tool file)
+    #!/usr/bin/env bash
+    set -euo pipefail
+    dir=$(just _tool-dir "{{tool}}")
+    {{_run}} ./{{bin}}/${dir}_{{file}} {{args}}
+
+# Vérifie la syntaxe de toolercices/<tool>/<file>.cob sans produire de binaire
+tool-check tool file="sujet": _need-env
+    #!/usr/bin/env bash
+    set -euo pipefail
+    dir=$(just _tool-dir "{{tool}}")
+    {{_run}} cobc -fsyntax-only -fixed -std={{cobc_std}} {{cobc_opts}} \
+        {{tool_dir}}/${dir}/{{file}}.cob
+
+# Résout "01" ou "01_hello" vers le nom du dossier d'toolercice
+_tool-dir tool:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    shopt -s nullglob
+    matches=(sources/app/{{tool_dir}}/{{tool}}*/)
+    if [ ${#matches[@]} -eq 0 ]; then echo "Aucun tool ne correspond à '{{tool}}' (voir : just tool-list)" >&2; exit 1; fi
+    if [ ${#matches[@]} -gt 1 ]; then echo "Plusieurs tools correspondent à '{{tool}}' : ${matches[*]}" >&2; exit 1; fi
+    basename "${matches[0]}"
+
+# ---------------------------------------------------------------------------
 # Interne
 # ---------------------------------------------------------------------------
 
 _need-env:
-    @[ -f .env ] || { echo "Fichier .env manquant → lance d'abord : just setup"; exit 1; }
+    @[ -f .env ] || { echo "Fichier .env manquant → lance d'abord : just setup"; toolit 1; }
